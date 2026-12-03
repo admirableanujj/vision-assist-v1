@@ -241,10 +241,10 @@ def register_item(payload: ItemRegisterRequest, db: Session = Depends(get_db),
     try:
         db.execute(
             text("""
-                INSERT INTO items (id, user_id, owner_id, item_name, description, object_class, home_zone_id)
-                VALUES (:id, :user_id, :owner_id, :item_name, :description, :object_class, :home_zone_id)
+                INSERT INTO items (id, owner_id, item_name, description, object_class, home_zone_id)
+                VALUES (:id, :owner_id, :item_name, :description, :object_class, :home_zone_id)
             """),
-            {"id": item_id, "user_id": user_id, "owner_id": user_id, "item_name": item_name,
+            {"id": item_id, "owner_id": user_id, "item_name": item_name,
              "description": description, "object_class": object_class, "home_zone_id": zone_id},
         )
 

@@ -218,7 +218,7 @@ optionally stop storing `thumbnail_b64`. No frontend change is needed.
 | `app/engines/ml/__init__.py` | Exports `QdrantZoneCameraStore`, `rrf_top_objects` |
 | `app/api/vision_routes.py` | `token` / `camera` query params, zone-ownership check, camera resolution, throttled background persistence |
 | `app/api/zone_routes.py` | Rewrote `/zones/{id}/detected`, `/items/registered`, `/items/register`; added `/items/{id}/matches`. The new endpoints are sync `def` so CLIP/Qdrant calls run in FastAPI's threadpool |
-| `precheck_db.py` | `items.embedding` → `TEXT`; removed `UNIQUE` on `items.user_id` (see §7) |
+| `precheck_db.py` | `items.embedding` → `TEXT`; dropped the redundant `items.user_id` and `cameras.user_id` columns (see §7) |
 
 ### Frontend
 
@@ -239,15 +239,19 @@ optionally stop storing `thumbnail_b64`. No frontend change is needed.
 
 ## 7. Database migrations (automatic on backend start)
 
-Added to `precheck_db.py`. Both are idempotent and run on every startup:
+Added to `precheck_db.py`. All are idempotent and run on every startup:
 
 ```sql
 ALTER TABLE items ALTER COLUMN embedding TYPE TEXT;
-ALTER TABLE items DROP CONSTRAINT IF EXISTS items_user_id_key;
+ALTER TABLE items DROP COLUMN IF EXISTS user_id;
+ALTER TABLE cameras DROP COLUMN IF EXISTS user_id;
 ```
 
 - `embedding VARCHAR(512)` could not hold a JSON-encoded 512-d vector.
-- `items.user_id UNIQUE` meant a user's **second** registration failed.
+- `items.user_id` duplicated `owner_id`: always written with the same value and
+  never read (every query and Qdrant filter uses `owner_id`). It was also
+  `UNIQUE`, which made a user's **second** registration fail.
+- `cameras.user_id` likewise duplicated `owner_id` and was never written or read.
 
 Fresh databases get the corrected `CREATE TABLE` directly.
 

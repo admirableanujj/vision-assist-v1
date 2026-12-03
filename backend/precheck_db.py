@@ -124,7 +124,6 @@ def run_migrations_and_seeding():
         """
         CREATE TABLE IF NOT EXISTS items (
             id VARCHAR(100) PRIMARY KEY,
-            user_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
             owner_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
             item_name VARCHAR(100) NOT NULL,
             description TEXT,
@@ -140,9 +139,11 @@ def run_migrations_and_seeding():
         # (all idempotent):
         #  - embedding held a 512-char VARCHAR, too small for the JSON-encoded
         #    512-d CLIP vector that /items/register now stores there.
-        #  - items.user_id was UNIQUE, so a user's second registration failed.
+        #  - items.user_id duplicated owner_id (always the same value, never
+        #    read; it was also UNIQUE, so a user's second registration failed).
+        #    owner_id is the column every query and Qdrant filter uses.
         "ALTER TABLE items ALTER COLUMN embedding TYPE TEXT;",
-        "ALTER TABLE items DROP CONSTRAINT IF EXISTS items_user_id_key;",
+        "ALTER TABLE items DROP COLUMN IF EXISTS user_id;",
         # Zones Table
         """
         CREATE TABLE IF NOT EXISTS zones (
@@ -156,14 +157,16 @@ def run_migrations_and_seeding():
         CREATE TABLE IF NOT EXISTS cameras (
             id VARCHAR(100) PRIMARY KEY,
             owner_id BIGINT REFERENCES users(id) ON DELETE CASCADE,
-            user_id BIGINT UNIQUE REFERENCES users(id) ON DELETE CASCADE,            
             name VARCHAR(100) NOT NULL,
             source VARCHAR(255),
             location VARCHAR(100),
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             zone_id INTEGER REFERENCES zones(id) ON DELETE SET NULL
         );
-        """,                
+        """,
+        # Upgrade for older databases: cameras.user_id duplicated owner_id and
+        # was never written or read (idempotent).
+        "ALTER TABLE cameras DROP COLUMN IF EXISTS user_id;",
         # Detections Table
         """
         CREATE TABLE IF NOT EXISTS detections (
