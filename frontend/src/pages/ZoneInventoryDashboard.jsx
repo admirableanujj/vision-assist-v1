@@ -1,6 +1,6 @@
 // frontend/src/pages/ZoneInventoryDashboard.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search } from 'lucide-react';
+import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search, VolumeX } from 'lucide-react';
 import { useAudioWS } from '../hooks/useAudioWS';
 
 // Images come back from Qdrant as base64 thumbnails already wrapped in a
@@ -31,6 +31,9 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
     { sender: 'system', message: 'Welcome to Vision Assist Genie! Use Push-to-Talk below to speak your commands.', timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
   ]);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isMuted, setIsMuted] = useState(false);
+  const isMutedRef = useRef(false);
+  // useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
   const chatEndRef = useRef(null);
   const audioRef = useRef(null); // Persistent audio reference to prevent garbage collection
 
@@ -46,7 +49,18 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
 
   const [token, setToken] = useState(localStorage.getItem('vision_assist_token'));
 
+  useEffect(() => {
+    isMutedRef.current = isMuted;
+    if (isMuted && audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      setIsSpeaking(false);
+    }
+  }, [isMuted]);
 
+  const toggleMute = () => {
+    setIsMuted(prev => !prev);
+  };
   
   // Auto-Scroll chat history to the bottom.
   useEffect(() => {
@@ -69,8 +83,10 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
   const handleAssistantResponse = async (message) => {
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setChatMessages(prev => [...prev, { sender: 'assistant', message, timestamp: timeStr }]);
-    await speakText(message);
-  }
+    if (!isMutedRef.current) {
+      await speakText(message);
+    }
+  };
   // Standalone text-to-speech speaker for automated responses or manual replay
   const speakText = async (textToSpeak) => {
     try {
@@ -477,9 +493,24 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
               <h3 className="font-semibold text-xs text-amber-300 flex items-center gap-1.5 uppercase tracking-wider">
                 <Sparkles className="w-3.5 h-3.5 text-amber-400" /> Genie Voice History
               </h3>
-              <div className="flex items-center gap-1 text-[10px] font-mono text-cyan-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
-                <Volume2 className={`w-3 h-3 ${isSpeaking ? 'animate-bounce text-emerald-400' : 'text-slate-500'}`} />
-                {isSpeaking ? 'Speaking...' : 'tts:Ready'}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={toggleMute}
+                  title={isMuted ? 'Unmute TTS voice output' : 'Mute TTS voice output'}
+                  className={`flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded border cursor-pointer transition-colors ${
+                    isMuted
+                      ? 'text-rose-300 bg-rose-950/50 border-rose-800/70 hover:bg-rose-900/50'
+                      : 'text-slate-300 bg-slate-950 border-slate-800 hover:border-slate-700'
+                  }`}
+                >
+                  {isMuted ? <VolumeX className="w-3 h-3 text-rose-400" /> : <Volume2 className="w-3 h-3 text-cyan-400" />}
+                  {isMuted ? 'Muted' : 'Mute'}
+                </button>
+                <div className="flex items-center gap-1 text-[10px] font-mono text-cyan-400 bg-slate-950 px-2 py-0.5 rounded border border-slate-800">
+                  <Volume2 className={`w-3 h-3 ${isSpeaking ? 'animate-bounce text-emerald-400' : 'text-slate-500'}`} />
+                  {isSpeaking ? 'Speaking...' : 'tts:Ready'}
+                </div>
               </div>
             </div>
 
