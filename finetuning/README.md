@@ -7,9 +7,9 @@ hours spent; `docs/FINE_TUNING_FINDINGS.md` tells the story). Round 1 used a
 48-class scheme including `person`; after review feedback (a person is never
 a lost item) round 2 dropped it and compared `cls_pw` 0.0/0.5/1.0. The
 round-2 `cls_pw=0.5` model is baked into the app as
-`backend/weights/lostfound_yolo26n_best.pt` and selectable in the live
-UI as the "Fine-tuned" detection engine, alongside base YOLO for direct
-comparison. Still pending: `evaluate.py`'s real three-way golden-set
+`backend/weights/lostfound_yolo26n_best.pt`, where it is the app's default
+and only UI detection engine (base YOLO and YOLOE remain as config-only
+engines). Still pending: `evaluate.py`'s real three-way golden-set
 benchmark, which needs real photography/annotation first (Step 4 below).
 
 **New to Kaggle or fine-tuning and want to run or sweep this yourself?**
@@ -68,7 +68,7 @@ rationale on what was dropped and why.
   - **COCO `train2017`** — a capped random sample (default **5000** images, configurable via `--coco-sample-size` — raised from an original guess of 750 once the hyperparameter sweep measured that the smaller default starved the rarest kept classes, `scissors`/`toothbrush`, of training images) of images containing at least one of the 20 *kept* classes, remapped to 0–19 — the catastrophic-forgetting mitigation (Guide Section 6), now scoped to only the classes actually kept, not all 80.
   - An image matching both sources (LVIS reuses COCO's own JPEGs — a "person holding keys" photo is realistic) gets both sets of labels **merged** into one file, not one source overwriting the other.
   - Fallback if a given novel class's LVIS-filtered count is too sparse: Roboflow Universe, searched live per-class (Guide Section 3.2 — no dataset names are hardcoded here, since they go stale).
-- **Not touched**: YOLOE (`yoloe-26n-seg.pt`) — this fine-tune only produces a new YOLO checkpoint; YOLOE is unaffected and still exists as a config-only engine option (`VISION_MODEL_TYPE=yoloe`), just no longer in the live UI's selectable toggle, which is now base YOLO vs. this fine-tuned model specifically (see Guide Section 9). The 28 novel classes were chosen to overlap with YOLOE's existing `HOME_ITEM_CLASSES` vocabulary where practical, but the two stay independent.
+- **Not touched**: YOLOE (`yoloe-26n-seg.pt`) — this fine-tune only produces a new YOLO checkpoint; YOLOE is unaffected and still exists as a config-only engine option (`VISION_MODEL_TYPE=yoloe`), just not offered in the UI, which serves only the fine-tuned model (see Guide Section 9). The 28 novel classes were chosen to overlap with YOLOE's existing `HOME_ITEM_CLASSES` vocabulary where practical, but the two stay independent.
 
 ## How to run it
 

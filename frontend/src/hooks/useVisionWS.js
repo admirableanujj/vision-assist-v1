@@ -1,7 +1,7 @@
 // frontend/src/hooks/useVisionWS.js
 import { useState, useEffect, useRef, useCallback } from 'react';
 
-export function useVisionWS(isStreamActive = true, engine = 'yolo', zoneId = 'zone-1') {
+export function useVisionWS(isStreamActive = true, engine = 'finetuned', zoneId = 'zone-1') {
   const [wsConnected, setWsConnected] = useState(false);
   const [detections, setDetections] = useState([]);
   const [activeEngine, setActiveEngine] = useState(null);

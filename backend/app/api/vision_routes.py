@@ -16,11 +16,11 @@ from app.engines.vision import get_engine, resolve_engine_key
 logger = logging.getLogger("vision_routes")
 router = APIRouter(tags=["Vision & Object Detection"])
 
-# App-facing choice is deliberately just these two, so a user can clearly
-# compare base vs. fine-tuned detection on the same scene. YOLOE still works
-# as a config-only option (VISION_MODEL_TYPE=yoloe) for anyone who wants it,
-# just not exposed here or in the frontend toggle.
-_VALID_ENGINES = {"yolo", "finetuned"}
+# The app serves the project's fine-tuned model and nothing else over this
+# socket. The base "yolo" and open-vocabulary "yoloe" engines are still
+# implemented in vision_engine.py and can be made the startup default with
+# VISION_MODEL_TYPE, but a client cannot request them per connection.
+_VALID_ENGINES = {"finetuned"}
 
 # FallbackVisionEngine reports box=None (nothing real to draw around), but the
 # frontend's canvas overlay destructures `box` unconditionally with no null
@@ -170,11 +170,10 @@ async def vision_websocket(
 ):
     await websocket.accept()
 
-    # Per-connection engine choice (?engine=yolo|finetuned), defaulting to
-    # VISION_MODEL_TYPE if omitted — get_engine() caches instances, so
-    # switching engines only pays a load cost the first time each one is
-    # actually requested; the frontend reconnects with a different ?engine=
-    # to switch, no backend restart needed.
+    # ?engine= is accepted only for "finetuned" (older clients may still send
+    # "yolo"; that is logged and served by the default engine instead).
+    # Omitted, it defaults to VISION_MODEL_TYPE, which is "finetuned" unless
+    # an operator changed it.
     requested = (engine or "").strip().lower()
     if requested and requested not in _VALID_ENGINES:
         logger.warning(f"Unknown engine '{engine}' requested, falling back to default.")

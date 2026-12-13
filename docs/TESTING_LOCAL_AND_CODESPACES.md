@@ -3,13 +3,12 @@
 A quick, tested path to actually seeing the vision engine work, in both
 environments. Covers two ways to test: a **direct WebSocket check** (fastest,
 bypasses login entirely — good for confirming the engine itself works) and
-the **full browser flow** (login → camera → live detections). Three engines
-exist (`backend/app/engines/vision/vision_engine.py`): **YOLO** (base,
-COCO-pretrained) and **Fine-tuned YOLO** (this project's own 47-class
-lostfound checkpoint) are both reachable live from the UI's header toggle,
-no restart needed; **YOLOE** (open-vocabulary) is config-only now — not in
-the UI toggle, only reachable via `VISION_MODEL_TYPE=yoloe` + a restart
-(see "Switching to YOLOE" below).
+the **full browser flow** (login → camera → live detections). The app serves
+**Fine-tuned YOLO** (this project's own 47-class lostfound checkpoint) by
+default and offers no engine toggle. Two more engines exist in
+`backend/app/engines/vision/vision_engine.py` but are config-only: **YOLO**
+(base, COCO-pretrained) and **YOLOE** (open-vocabulary), each reachable only
+via `VISION_MODEL_TYPE` + a restart (see "Switching engines" below).
 
 ## Quick start (GitHub Codespaces)
 
@@ -178,33 +177,26 @@ your own feed with live bounding boxes drawn client-side as
 Confirm which engine is actually running:
 ```bash
 docker logs vision_assist_api | grep -i "VisionEngine loaded"
-# "YOLOVisionEngine loaded '/opt/weights/yolo26n.pt' (conf>=0.5)." by default
+# "YOLOVisionEngine loaded '/opt/weights/lostfound_yolo26n_best.pt' (conf>=0.5)." by default
 ```
 
-### Trying the Fine-tuned YOLO engine (no restart needed)
+### What you should see with the Fine-tuned YOLO engine
 
-Click **Fine-tuned YOLO** in the header toggle, right next to **YOLO** —
-first click after boot takes a moment (constructing the engine); after
-that it's instant, and `get_engine()` keeps both cached so switching back
-and forth never re-pays the load cost. Confirm the real checkpoint loaded:
-
-```bash
-docker logs vision_assist_api | grep -i "VisionEngine loaded"
-# add, once you've clicked the toggle:
-# "YOLOVisionEngine loaded '/opt/weights/lostfound_yolo26n_best.pt' (conf>=0.5)."
-```
+The header shows a static **Fine-tuned YOLO** label (there is no toggle). The
+first connection after boot takes a moment while the engine loads. Confirm the
+real checkpoint loaded with the log line above.
 
 Point the camera at something in the 19 kept COCO classes (`backpack`,
 `cell phone`, `laptop`, ...; the fine-tuned model deliberately has no `person` class) and something COCO never had (`keys`,
 `wallet`, `screwdriver`, ...) — the fine-tuned model should catch both; base
-YOLO will only ever catch the first kind. That contrast is the whole point
-of the toggle — see `FINE_TUNING_YOLO_GUIDE.md` for the class design
-and the training/eval writeup behind this checkpoint.
+YOLO (see below) only ever catches the first kind. See
+`FINE_TUNING_YOLO_GUIDE.md` for the class design and the training/eval
+writeup behind this checkpoint.
 
-### Switching to YOLOE
+### Switching engines (base YOLO or YOLOE)
 
-Not in the live UI toggle — YOLOE is reachable only via `VISION_MODEL_TYPE`
-plus a backend restart, same as before this project had a fine-tuned model:
+Neither is in the UI: both are reachable only via `VISION_MODEL_TYPE` plus a
+backend restart (`VISION_MODEL_TYPE=yolo` for base YOLO26n):
 
 ```bash
 echo "VISION_MODEL_TYPE=yoloe" >> .env
@@ -217,8 +209,9 @@ Re-run Option A (`?engine=yoloe` isn't accepted by `/ws/vision` — this env
 var is what actually selects it) or Option B with the same photo. Expect
 `keys`/`wallet`/`sunglasses` to become detectable (if present in frame) and
 everyday classes both engines know (e.g. `person`) to score visibly lower
-than YOLO reported — see `YOLO_VS_YOLOE_GUIDE.md` for why. Switch back by
-removing the line from `.env` and restarting `backend` again.
+than YOLO reported — see `YOLO_VS_YOLOE_GUIDE.md` for why. Switch back to
+the fine-tuned default by removing the line from `.env` and restarting
+`backend` again.
 
 ## GitHub Codespaces
 

@@ -3,21 +3,17 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Camera, Video, VideoOff, Layers, LogOut, Cpu, HardDrive, LayoutGrid, Bot, Send, Volume2 } from 'lucide-react';
 import { useVisionWS } from '../hooks/useVisionWS';
 
-// Deliberately just these two (not a third YOLOE option) — the goal is a
-// clear, direct comparison of base vs. fine-tuned detection on this
-// project's 47-class lostfound scheme, not a third open-vocabulary mode.
-const ENGINE_OPTIONS = ['yolo', 'finetuned'];
-const ENGINE_LABELS = { yolo: 'YOLO', finetuned: 'Fine-tuned YOLO' };
-const ENGINE_TOOLTIPS = {
-  yolo: 'Base model, fixed 80 COCO classes',
-  finetuned: 'Fine-tuned on this project\'s 47-class lostfound scheme (19 kept COCO classes + 28 new, e.g. keys/wallet/screwdriver; no person class)',
-};
+// The app serves one detection model: this project's fine-tuned YOLO (47-class
+// lostfound scheme). The base-YOLO and YOLOE engines still exist in the backend
+// but are not offered here.
+const DETECTION_ENGINE = 'finetuned';
+const ENGINE_LABEL = 'Fine-tuned YOLO';
+const ENGINE_TOOLTIP = 'Fine-tuned on this project\'s 47-class lostfound scheme (19 kept COCO classes + 28 new, e.g. keys/wallet/screwdriver; no person class)';
 
 export default function CameraFeedDashboard({ user, onLogout, onToggleDashboard }) {
   const [zones, setZones] = useState([]);
   const [selectedZone, setSelectedZone] = useState('');
   const [isVideoActive, setIsVideoActive] = useState(true);
-  const [engineChoice, setEngineChoice] = useState('yolo');
   const [assistantInput, setAssistantInput] = useState('');
   const [isSpeaking, setIsSpeaking] = useState(false);
   
@@ -56,7 +52,7 @@ export default function CameraFeedDashboard({ user, onLogout, onToggleDashboard 
     fetchUserZones();
   }, []);
 
-  const { videoRef, canvasRef, wsConnected, detections, activeEngine } = useVisionWS(isVideoActive, engineChoice, selectedZone);
+  const { videoRef, canvasRef, wsConnected, detections } = useVisionWS(isVideoActive, DETECTION_ENGINE, selectedZone);
 
   // Text-to-Speech (TTS) Browser Speech Synthesis Helper
   const speakText = (text) => {
@@ -123,23 +119,7 @@ export default function CameraFeedDashboard({ user, onLogout, onToggleDashboard 
 
         <div className="flex items-center gap-6 text-xs">
           <div className="hidden md:flex items-center gap-4 text-slate-400">
-            <div className="flex items-center gap-1.5">
-              <Cpu className="w-3.5 h-3.5 text-cyan-400" />
-              <div className="flex items-center gap-0.5 bg-slate-800 rounded-full p-0.5">
-                {ENGINE_OPTIONS.map((opt) => (
-                  <button
-                    key={opt}
-                    onClick={() => setEngineChoice(opt)}
-                    title={ENGINE_TOOLTIPS[opt]}
-                    className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wide transition cursor-pointer ${
-                      engineChoice === opt ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {ENGINE_LABELS[opt]}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <span className="flex items-center gap-1.5" title={ENGINE_TOOLTIP}><Cpu className="w-3.5 h-3.5 text-cyan-400" /> {ENGINE_LABEL}</span>
             <span className="flex items-center gap-1.5"><HardDrive className="w-3.5 h-3.5 text-indigo-400" /> Ollama</span>
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           </div>
