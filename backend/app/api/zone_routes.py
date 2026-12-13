@@ -27,6 +27,9 @@ class ItemRegisterRequest(BaseModel):
     zone_id: Optional[int] = None
     confidence: Optional[float] = None  # accepted for compatibility, never stored in Qdrant
 
+class VoiceLookupRequest(BaseModel):
+    text: str
+
 class SearchQueryRequest(BaseModel):
     query: str
     zone_id: int
@@ -344,6 +347,23 @@ def get_item_matches(item_id: str, limit: int = TOP_K_DETECTED,
         for h in ordered
     ]
     return {"item_id": item_id, "item_name": row[0], "matches": matches}
+
+@router.post("/items/lookup")
+def lookup_item_sightings(payload: VoiceLookupRequest, db: Session = Depends(get_db),
+                          current_user: dict = Depends(get_current_user)):
+    """
+    Same lookup Push-to-Talk runs on its transcript (engines/ml/voice_lookup.py),
+    exposed over REST for typed queries and testing without a microphone.
+    """
+    if not payload.text.strip():
+        raise HTTPException(status_code=422, detail="text is required.")
+    try:
+        from app.engines.ml.voice_lookup import lookup
+        return lookup(db, _user_id(current_user), payload.text, transcript=payload.text)
+    except Exception as e:
+        logger.error(f"Lookup failed for '{payload.text}': {e}")
+        raise HTTPException(status_code=503, detail="Vector store (Qdrant) is unavailable.")
+
 
 @router.post("/search")
 async def search_vector_store(payload: SearchQueryRequest, current_user: dict = Depends(get_current_user)):

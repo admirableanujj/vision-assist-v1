@@ -130,6 +130,56 @@ class QdrantZoneCameraStore:
             points = sorted(points, key=lambda p: (p.payload or {}).get("created_ts", 0), reverse=True)[:limit]
         return [{"id": str(p.id), **(p.payload or {})} for p in points]
 
+    def search_similar(self, vector: List[float], zone_ids: List[int], limit: int = 50,
+                       score_threshold: Optional[float] = None) -> List[Dict[str, Any]]:
+        """
+        Vector search over sightings in the given zones (used by the voice
+        lookup for a registered item: items.embedding -> similar crops).
+        Each result carries `similarity` (cosine) alongside its payload.
+        """
+        from qdrant_client.models import Filter, FieldCondition, MatchAny
+        if not zone_ids:
+            return []
+        flt = Filter(must=[FieldCondition(key="zone_id", match=MatchAny(any=[int(z) for z in zone_ids]))])
+        try:
+            resp = self.client.query_points(
+                collection_name=self.collection, query=list(vector), query_filter=flt,
+                limit=limit, with_payload=True, score_threshold=score_threshold,
+            )
+            hits = resp.points
+        except AttributeError:
+            hits = self.client.search(
+                collection_name=self.collection, query_vector=list(vector), query_filter=flt,
+                limit=limit, with_payload=True, score_threshold=score_threshold,
+            )
+        return [{"id": str(h.id), "similarity": round(float(h.score), 4), **(h.payload or {})} for h in hits]
+
+    def recent_by_labels(self, labels: List[str], zone_ids: List[int], limit: int = 200) -> List[Dict[str, Any]]:
+        """
+        Most recent sightings whose YOLO label is one of `labels`, in the given
+        zones, newest first (used by the voice lookup for an unregistered item).
+        """
+        from qdrant_client.models import Filter, FieldCondition, MatchAny, OrderBy, Direction
+        if not labels or not zone_ids:
+            return []
+        flt = Filter(must=[
+            FieldCondition(key="zone_id", match=MatchAny(any=[int(z) for z in zone_ids])),
+            FieldCondition(key="label", match=MatchAny(any=list(labels))),
+        ])
+        try:
+            points, _ = self.client.scroll(
+                collection_name=self.collection, scroll_filter=flt, limit=limit,
+                with_payload=True, with_vectors=False,
+                order_by=OrderBy(key="created_ts", direction=Direction.DESC),
+            )
+        except Exception:
+            points, _ = self.client.scroll(
+                collection_name=self.collection, scroll_filter=flt, limit=max(limit * 5, 1000),
+                with_payload=True, with_vectors=False,
+            )
+            points = sorted(points, key=lambda p: (p.payload or {}).get("created_ts", 0), reverse=True)[:limit]
+        return [{"id": str(p.id), **(p.payload or {})} for p in points]
+
     def get_detection(self, point_id: str, with_vector: bool = True) -> Optional[Dict[str, Any]]:
         recs = self.client.retrieve(collection_name=self.collection, ids=[point_id],
                                     with_payload=True, with_vectors=with_vector)
@@ -211,3 +261,45 @@ def rrf_top_objects(detections: List[Dict[str, Any]], top_k: int = 5, k: int = R
         }
         for l in ordered
     ]
+
+
+def _competition_ranks(values: Dict[Any, float]) -> Dict[Any, int]:
+    """1-based ranks, highest value first; tied values share a rank (1, 2, 2, 4)."""
+    ordered = sorted(set(values.values()), reverse=True)
+    first, seen = {}, 0
+    for v in ordered:
+        first[v] = seen + 1
+        seen += sum(1 for x in values.values() if x == v)
+    return {key: first[v] for key, v in values.items()}
+
+
+def rank_sightings(sightings: List[Dict[str, Any]], top_k: int = 5, k: int = RRF_K,
+                   per_location: bool = True) -> List[Dict[str, Any]]:
+    """
+    Rank individual sightings by **latest time and confidence** (equal-weight
+    RRF over created_ts and confidence_score; confidence breaks ties). Used by
+    the Push-to-Talk lookup, where the question is "where did the camera see
+    it most recently and most clearly?".
+
+    per_location=True keeps only the best-ranked sighting per (zone, camera),
+    so five results are five places, not five frames from the same camera.
+    """
+    if not sightings:
+        return []
+    idx = list(range(len(sightings)))
+    recency = _competition_ranks({i: int(sightings[i].get("created_ts") or 0) for i in idx})
+    confidence = _competition_ranks({i: float(sightings[i].get("confidence_score") or 0.0) for i in idx})
+    fused = {i: 1.0 / (k + recency[i]) + 1.0 / (k + confidence[i]) for i in idx}
+    order = sorted(idx, key=lambda i: (fused[i], float(sightings[i].get("confidence_score") or 0.0)), reverse=True)
+
+    out, seen = [], set()
+    for i in order:
+        s = sightings[i]
+        loc = (s.get("zone_id"), s.get("camera_id"))
+        if per_location and loc in seen:
+            continue
+        seen.add(loc)
+        out.append({**s, "rank_score": round(fused[i], 6)})
+        if len(out) >= top_k:
+            break
+    return out

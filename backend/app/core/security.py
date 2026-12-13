@@ -60,3 +60,20 @@ def get_current_user(credentials: HTTPAuthorizationCredentials = Depends(securit
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token."
         )
+
+
+def decode_token_optional(token: Optional[str]) -> Optional[dict]:
+    """
+    JWT decode for WebSockets, where browsers can't send an Authorization
+    header and the token arrives as a query param. Returns the same shape as
+    get_current_user(), or None if the token is missing/invalid/expired.
+    """
+    if not token or token in ("null", "undefined"):
+        return None
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.PyJWTError:
+        return None
+    if payload.get("user_id") is None or payload.get("sub") is None:
+        return None
+    return {"id": payload["user_id"], "username": payload.get("sub"), "role": payload.get("role")}
