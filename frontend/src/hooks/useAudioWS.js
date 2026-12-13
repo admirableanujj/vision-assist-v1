@@ -5,6 +5,11 @@ export function useAudioWS(authToken) {
   const [transcript, setTranscript] = useState('');
   const [aiResponse, setAiResponse] = useState('');
   const [wsConnected, setWsConnected] = useState(false);
+  // One object per server reply, with an increasing `seq`, so consumers can
+  // react to every reply — even when the same words are spoken twice (the
+  // transcript/aiResponse strings alone wouldn't change in that case).
+  // `lookup` is the Push-to-Talk -> Qdrant result (null when not applicable).
+  const [voiceResult, setVoiceResult] = useState(null);
 
   const wsRef = useRef(null);
   const mediaRecorderRef = useRef(null);
@@ -48,6 +53,14 @@ export function useAudioWS(authToken) {
         if (data.transcript) setTranscript(data.transcript);
         if (data.response) setAiResponse(data.response);
         if (data.message && !data.response) setAiResponse(data.message);
+        setVoiceResult(prev => ({
+          seq: (prev?.seq || 0) + 1,
+          status: data.status,
+          intent: data.intent || null,
+          transcript: data.transcript || '',
+          response: data.response || data.message || '',
+          lookup: data.lookup || null,
+        }));
       } catch (err) {
         console.error("Failed to parse audio response JSON:", err);
       }
@@ -113,6 +126,7 @@ export function useAudioWS(authToken) {
     isRecording,
     transcript,
     aiResponse,
+    voiceResult,
     wsConnected,
     startRecording,
     stopRecording,

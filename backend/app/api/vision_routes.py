@@ -6,11 +6,10 @@ import os
 import time
 from typing import Optional
 
-import jwt
 from sqlalchemy import text
 
 from app.core.database import SessionLocal
-from app.core.security import SECRET_KEY, ALGORITHM
+from app.core.security import decode_token_optional
 from app.engines.vision import get_engine, resolve_engine_key
 
 logger = logging.getLogger("vision_routes")
@@ -49,15 +48,7 @@ _CROP_PAD = 0.08  # pad each box by 8% so the crop keeps a little context
 
 def _decode_user(token: Optional[str]) -> Optional[dict]:
     """Best-effort JWT decode for the WS (browsers can't set auth headers on WebSockets)."""
-    if not token:
-        return None
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        if payload.get("user_id") is None:
-            return None
-        return {"id": payload["user_id"], "username": payload.get("sub")}
-    except jwt.PyJWTError:
-        return None
+    return decode_token_optional(token)
 
 
 def _resolve_zone_camera(user_id: int, zone: str, camera: Optional[str]):

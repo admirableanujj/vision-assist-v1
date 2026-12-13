@@ -5,6 +5,9 @@ and **Zone Inventory → Registered Objects** panels are wired to the Qdrant
 vector database (and Postgres), what changed in the code, and what is still
 open for discussion.
 
+Push to Talk search over `zone_cameras_embeddings` is covered separately in
+[PUSH_TO_TALK_QDRANT_LOOKUP.md](PUSH_TO_TALK_QDRANT_LOOKUP.md).
+
 ---
 
 ## 1. Requirements covered
