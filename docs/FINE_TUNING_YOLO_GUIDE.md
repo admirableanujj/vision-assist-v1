@@ -14,9 +14,9 @@ against base YOLO on the same images) and is what is deployed. **Sections
 is the same design minus the `person` class, so every kept-class count drops
 from 20 to 19 and every class index after `person` shifts down by one.** The
 checkpoint is baked into the app as `backend/weights/lostfound_yolo26n_best.pt`
-and selectable in the live UI as the "Fine-tuned" detection engine
-(`app/engines/vision/vision_engine.py`'s `"finetuned"` key), alongside
-base YOLO for direct comparison. Still pending: the real three-way
+and is the app's default (and only UI) detection engine
+(`app/engines/vision/vision_engine.py`'s `"finetuned"` key); base YOLO
+and YOLOE remain as config-only engines. Still pending: the real three-way
 golden-set benchmark (`finetuning/evaluate.py`, base YOLO vs. YOLOE vs.
 this fine-tuned model on self-captured photos) — needs the golden set
 captured/annotated first (`finetuning/README.md` Step 4).
@@ -669,18 +669,21 @@ differing from the original plan in a few ways:
 2. **`"yolo"` and `"finetuned"` are independent engine keys, not one key
    with an env-var swap.** The original plan had `FINE_TUNED_YOLO_MODEL_PATH`
    override `YOLOVisionEngine`'s weights whenever it's set, meaning the
-   `"yolo"` key would silently *become* the fine-tuned model — fine for a
-   single deployed engine, but it defeats the actual goal: letting a user
-   directly compare base vs. fine-tuned detection in the live UI. Fixed by
+   `"yolo"` key would silently *become* the fine-tuned model — which defeated
+   the goal of keeping base and fine-tuned detection separately selectable
+   (the UI once offered both side by side; it now serves only the fine-tuned
+   one, but the separation is kept so base YOLO stays one env var away). Fixed by
    giving `get_engine()` dedicated builder functions per key
    (`_build_yolo_engine`/`_build_finetuned_engine`, both in
    `vision_engine.py`) that each pass `weights_path` explicitly, so neither
    can be affected by the other's configuration.
-3. **`CameraFeedDashboard.jsx`'s engine toggle is `['yolo', 'finetuned']`,
-   not `['yolo', 'yoloe']`** — the live comparison tool is base vs.
-   fine-tuned, not YOLO vs. YOLOE (which remains available as a
-   config-only option, `VISION_MODEL_TYPE=yoloe`, just not in the app's
-   selectable UI). `vision_routes.py`'s WebSocket response reports the
+3. **The fine-tuned model is now the app's default and only UI engine.**
+   `CameraFeedDashboard.jsx` no longer has an engine toggle (it briefly had
+   `['yolo', 'finetuned']`) and always requests `finetuned`;
+   `DEFAULT_VISION_MODEL_TYPE` in `vision_engine.py` is `"finetuned"`, and
+   `vision_routes.py` accepts only that key per connection. Base YOLO and YOLOE
+   remain implemented as config-only options (`VISION_MODEL_TYPE=yolo|yoloe`).
+   `vision_routes.py`'s WebSocket response reports the
    resolved engine key (`"yolo"`/`"finetuned"`) rather than
    `type(tracker).__name__`, since both keys build the same
    `YOLOVisionEngine` class and the class name alone can't distinguish them.

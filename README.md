@@ -76,20 +76,21 @@ Then open `http://localhost:3000`. For a verified setup walkthrough — local
 or GitHub Codespaces, including test credentials — see
 **`docs/TESTING_LOCAL_AND_CODESPACES.md`**.
 
-## Vision: YOLO / Fine-tuned YOLO
+## Vision: Fine-tuned YOLO
 
-Object detection defaults to YOLO26n (COCO's 80 classes). The live camera
-dashboard's header toggle switches between that base model and this
-project's own **fine-tuned** model — a curated 47-class home/garage
-lost-and-found vocabulary (19 kept COCO classes + 28 new ones, e.g.
-`keys`, `wallet`, `sunglasses`, `screwdriver`; deliberately no `person`
-class, since a person is never a lost item) — no restart needed. See
+The app detects objects with this project's own **fine-tuned YOLO26n** — a
+curated 47-class home/garage lost-and-found vocabulary (19 kept COCO classes
++ 28 new ones, e.g. `keys`, `wallet`, `sunglasses`, `screwdriver`;
+deliberately no `person` class, since a person is never a lost item). It is
+the default and the only model the UI offers: there is no engine toggle. The
+base YOLO26n and YOLOE engines are still implemented in the backend and can
+be selected with the `VISION_MODEL_TYPE` env var (`yolo` or `yoloe`). See
 **`docs/FINE_TUNING_FINDINGS.md`** for the full story of the six training
 runs and why this model was chosen, **`docs/FINE_TUNING_YOLO_GUIDE.md`**
 for the training/eval design (status: done and deployed —
 `finetuning/kaggle/RUN_LOG.md` has the complete experiment record) and **`docs/YOLO_VS_YOLOE_GUIDE.md`** for
-YOLOE, an open-vocabulary third option still in the codebase and usable
-via the `VISION_MODEL_TYPE=yoloe` env var, but not in the live UI toggle.
+the base and YOLOE engines, which stay in the codebase as config-only options.
+Open follow-ups are tracked in **`docs/FINE_TUNING_BACKLOG.md`**.
 Want to run this fine-tuning yourself (new hyperparameters, a different
 sweep, a from-scratch repro) rather than just read about it? See
 **`docs/KAGGLE_FINETUNING_SOP.md`** — a zero-prior-Kaggle-experience SOP —

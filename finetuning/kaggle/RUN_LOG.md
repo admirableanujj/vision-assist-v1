@@ -62,9 +62,10 @@ The sections below keep each round's detail; "Round 1" sections describe the
   updated to 5000, so re-running "the" pipeline from scratch reproduces
   this result, not the original one. Its weights are committed at
   `backend/weights/lostfound_yolo26n_best.pt`, baked into the Docker
-  image at `/opt/weights/lostfound_yolo26n_best.pt`, and selectable in
-  the live app as the "Fine-tuned" engine option (alongside base YOLO —
-  see `docs/FINE_TUNING_YOLO_GUIDE.md` Section 9 for the wiring detail).
+  image at `/opt/weights/lostfound_yolo26n_best.pt`. (Then it was
+  selectable in the live app alongside base YOLO; since 2026-12 it is the
+  app's default and only UI engine — see `docs/FINE_TUNING_YOLO_GUIDE.md`
+  Section 9 for the wiring detail.)
 - **Not yet done:** the real golden-set 3-way benchmark
   (`finetuning/evaluate.py`) — blocked on self-captured, annotated
   photos (`finetuning/README.md` Step 4), not a code or pipeline task.
