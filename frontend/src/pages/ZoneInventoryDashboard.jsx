@@ -326,7 +326,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
 
         <div className="flex items-center gap-6 text-xs">
           <div className="hidden md:flex items-center gap-4 text-slate-400">
-            <span className="flex items-center gap-1.5"><Cpu className="w-3.5 h-3.5 text-cyan-400" /> YOLOv8</span>
+            <span className="flex items-center gap-1.5"><Cpu className="w-3.5 h-3.5 text-cyan-400" /> Fine-tuned YOLO</span>
             <span className="flex items-center gap-1.5"><HardDrive className="w-3.5 h-3.5 text-indigo-400" /> Ollama</span>
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
           </div>

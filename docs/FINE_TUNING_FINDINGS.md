@@ -162,6 +162,8 @@ Harness check: run 2 scores -19.6% on this 2,051-image set, consistent with its
 
 ## 8. Next steps
 
+Tracked in `docs/FINE_TUNING_BACKLOG.md`, in priority order:
+
 1. Add data for the five sparse classes (Roboflow Universe or captured photos).
 2. Train longer or with a larger model variant, since all runs underfit.
 3. Filter or add indoor and garage scenes; many COCO images are outdoors.

@@ -1,7 +1,8 @@
 # app/engines/vision/vision_engine.py
 """
-YOLO object detection engine, three variants: base ("yolo"), this
-project's own fine-tuned checkpoint ("finetuned"), and the open-vocabulary
+YOLO object detection engine, three variants: this project's own
+fine-tuned checkpoint ("finetuned", the app's default and the only engine its
+UI offers), base ("yolo", config-only), and the open-vocabulary
 YOLOE ("yoloe", config-only — see get_engine()/_ENGINE_BUILDERS below).
 
 Usage:
@@ -103,7 +104,10 @@ HOME_ITEM_CLASSES = [
 DEFAULT_CUSTOM_CLASSES = sorted(set(COCO_80_CLASSES + HOME_ITEM_CLASSES))
 
 # Which real engine to use — config, not code, same pattern as YOLO_MODEL_PATH.
-DEFAULT_VISION_MODEL_TYPE = "yolo"
+# The app's default (and the only one its live UI offers) is the project's own
+# fine-tuned model. "yolo" (base COCO) and "yoloe" (open-vocabulary) remain
+# fully implemented below and can still be selected with VISION_MODEL_TYPE.
+DEFAULT_VISION_MODEL_TYPE = "finetuned"
 
 
 class FallbackVisionEngine(BaseVisionEngine):
@@ -286,9 +290,7 @@ try:
                     f"YOLOEVisionEngine will use simulated detections until this is fixed.")
                 self.model = None
 
-    _CLASS_BY_TYPE = {"yolo": YOLOVisionEngine, "yoloe": YOLOEVisionEngine}
-    _selected_type = os.getenv("VISION_MODEL_TYPE", DEFAULT_VISION_MODEL_TYPE).strip().lower()
-    VisionTracker = _CLASS_BY_TYPE.get(_selected_type, YOLOVisionEngine)
+    _selected_type = (os.getenv("VISION_MODEL_TYPE") or DEFAULT_VISION_MODEL_TYPE).strip().lower()
 
     # Builder functions, not bare classes, for "yolo" and "finetuned" -
     # YOLOVisionEngine.__init__'s own FINE_TUNED_YOLO_MODEL_PATH-takes-
@@ -317,6 +319,10 @@ try:
         "yoloe": _build_yoloe_engine,
     }
 
+    # Whatever VISION_MODEL_TYPE selected (the fine-tuned model by default), for
+    # callers outside the live UI (scripts, tests). Call it to get an engine.
+    VisionTracker = _ENGINE_BUILDERS.get(_selected_type, _build_finetuned_engine)
+
     # Per-engine instance cache so callers (e.g. a per-connection engine
     # choice over /ws/vision) can hold multiple engines resident at once and
     # switch between them without a restart. Lazy: each engine is only
@@ -335,7 +341,7 @@ try:
     def get_engine(engine_type: str = None):
         key = resolve_engine_key(engine_type)
         if key not in _engine_cache:
-            builder = _ENGINE_BUILDERS.get(key, _build_yolo_engine)
+            builder = _ENGINE_BUILDERS.get(key, _build_finetuned_engine)
             _engine_cache[key] = builder()
         return _engine_cache[key]
 
