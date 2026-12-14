@@ -1,6 +1,6 @@
 // frontend/src/pages/ZoneInventoryDashboard.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search, VolumeX, AlertTriangle, Trash2 } from 'lucide-react';
+import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search, VolumeX, AlertTriangle, Trash2, ShieldCheck } from 'lucide-react';
 import { useAudioWS } from '../hooks/useAudioWS';
 
 // Images come back from Qdrant as base64 thumbnails already wrapped in a
@@ -21,7 +21,7 @@ const authHeaders = (extra = {}) => ({
   ...extra,
 });
 
-export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraFeed }) {
+export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraFeed, onOpenAdminUsers }) {
   const [zones, setZones] = useState([]);
   const [selectedZone, setSelectedZone] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,7 +33,6 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const isMutedRef = useRef(false);
-  // useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
   const chatEndRef = useRef(null);
   const audioRef = useRef(null); // Persistent audio reference to prevent garbage collection
 
@@ -78,7 +77,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-    // Audio STT WebSocket Hook Connection
+  // Audio STT WebSocket Hook Connection
   const { isRecording, voiceResult, startRecording, stopRecording, wsConnected } = useAudioWS(token);
 
   // Helper to add messages & play backend TTS response
@@ -89,6 +88,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
       await speakText(message);
     }
   };
+
   // Standalone text-to-speech speaker for automated responses or manual replay
   const speakText = async (textToSpeak) => {
     try {
@@ -280,7 +280,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
     if (selectedZone) fetchZoneIdentifiedObjects(selectedZone);
   };
 
-// Remove a registered item from Postgres and Qdrant item_embeddings.
+  // Remove a registered item from Postgres and Qdrant item_embeddings.
   const handleDeleteRegisteredItem = async (item, e) => {
     e.stopPropagation();
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -363,6 +363,16 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
           </div>
 
           <div className="flex items-center gap-3 border-l border-slate-800 pl-6">
+            {user?.role === 2 && onOpenAdminUsers && (
+              <button
+                type="button"
+                onClick={onOpenAdminUsers}
+                className="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 rounded-lg transition-colors border border-amber-500/30 flex items-center gap-1.5 font-medium cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Add User
+              </button>
+            )}
+
             <button
               onClick={onToggleCameraFeed}
               className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded-lg transition-colors border border-slate-700 flex items-center gap-1.5 font-medium cursor-pointer"

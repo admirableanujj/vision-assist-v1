@@ -11,9 +11,11 @@ from typing import Optional, List, Dict, Any
 
 from app.core.database import get_db
 from app.core.security import get_current_user
+from app.core.zone_defaults import DEFAULT_ZONES
 
 logger = logging.getLogger("zone_routes")
 router = APIRouter(prefix="/api/v1", tags=["Zones & Inventory"])
+
 
 class ItemRegisterRequest(BaseModel):
     # Preferred: the zone_cameras_embeddings point id of an "Objects Identified"
@@ -27,12 +29,15 @@ class ItemRegisterRequest(BaseModel):
     zone_id: Optional[int] = None
     confidence: Optional[float] = None  # accepted for compatibility, never stored in Qdrant
 
+
 class VoiceLookupRequest(BaseModel):
     text: str
+
 
 class SearchQueryRequest(BaseModel):
     query: str
     zone_id: int
+
 
 @router.get("/zones")
 async def get_user_zones(db: Session = Depends(get_db), current_user: dict = Depends(get_current_user)):
@@ -40,22 +45,19 @@ async def get_user_zones(db: Session = Depends(get_db), current_user: dict = Dep
     try:
         user_id = current_user.get("id") or current_user.get("user_id")
         result = db.execute(
-            text("SELECT id, name FROM zones WHERE user_id = :user_id"), 
-            {"user_id": user_id}
+            text("SELECT id, name FROM zones WHERE user_id = :user_id"),
+            {"user_id": user_id},
         )
         rows = result.fetchall()
         zones = [{"id": row[0], "name": row[1]} for row in rows]
 
         if not zones:
-            zones = [
-                {"id": 1, "name": "Zone 1: Main Living Zone"},
-                {"id": 2, "name": "Zone 2: Master Bedroom"},
-                {"id": 3, "name": "Zone 3: Kitchen Zone"}
-            ]
+            zones = [{"id": idx + 1, "name": zone_name} for idx, zone_name in enumerate(DEFAULT_ZONES)]
         return {"zones": zones}
     except Exception as e:
         logger.error(f"Error fetching zones: {e}")
         raise HTTPException(status_code=500, detail="Error retrieving zones.")
+
 
 TOP_K_DETECTED = int(os.getenv("ZONE_TOP_K", "5"))
 # How many recent sightings feed the RRF ranking, and (optionally) how far back.
@@ -348,6 +350,7 @@ def get_item_matches(item_id: str, limit: int = TOP_K_DETECTED,
     ]
     return {"item_id": item_id, "item_name": row[0], "matches": matches}
 
+
 @router.post("/items/lookup")
 def lookup_item_sightings(payload: VoiceLookupRequest, db: Session = Depends(get_db),
                           current_user: dict = Depends(get_current_user)):
@@ -363,6 +366,7 @@ def lookup_item_sightings(payload: VoiceLookupRequest, db: Session = Depends(get
     except Exception as e:
         logger.error(f"Lookup failed for '{payload.text}': {e}")
         raise HTTPException(status_code=503, detail="Vector store (Qdrant) is unavailable.")
+
 
 @router.delete("/items/{item_id}")
 def delete_registered_item(
@@ -412,12 +416,13 @@ def delete_registered_item(
         "item_id": item_id,
     }
 
+
 @router.post("/search")
 async def search_vector_store(payload: SearchQueryRequest, current_user: dict = Depends(get_current_user)):
     """Perform vector similarity search for registered objects across zones."""
     query = payload.query.lower()
     zone_id = payload.zone_id
-    
+
     return {
         "status": "success",
         "query": query,

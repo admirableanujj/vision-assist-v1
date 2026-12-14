@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import LoginModal from './components/LoginModal';
 import ZoneInventoryDashboard from './pages/ZoneInventoryDashboard';
 import CameraFeedDashboard from './pages/CameraFeedDashboard';
+import AdminUsersDashboard from './pages/AdminUsersDashboard';
 import { Flame, Sparkles, RotateCcw } from 'lucide-react';
 
 class DashboardErrorBoundary extends React.Component {
@@ -67,7 +68,7 @@ class DashboardErrorBoundary extends React.Component {
 export default function App() {
   const [user, setUser] = useState(null);
   const [isLoginOpen, setIsLoginOpen] = useState(false);
-  const [activeView, setActiveView] = useState('inventory'); // 'inventory' | 'camera'
+  const [activeView, setActiveView] = useState('inventory'); // 'inventory' | 'camera' | 'admin'
 
   // Check for stored token and user session on mount
   useEffect(() => {
@@ -98,6 +99,9 @@ export default function App() {
     setUser(null);
     setIsLoginOpen(true);
   };
+
+  const isAdmin = user?.role === 2;
+  const effectiveView = activeView === 'admin' && !isAdmin ? 'inventory' : activeView;
 
   // If unauthenticated, present the landing state with the LoginModal open
   if (!user) {
@@ -136,7 +140,13 @@ export default function App() {
       onLogout={handleLogout}
       onReset={() => setActiveView('inventory')}
     >
-      {activeView === 'camera' ? (
+      {effectiveView === 'admin' && isAdmin ? (
+        <AdminUsersDashboard
+          user={user}
+          onLogout={handleLogout}
+          onBackToDashboard={() => setActiveView('inventory')}
+        />
+      ) : effectiveView === 'camera' ? (
         <CameraFeedDashboard
           user={user}
           onLogout={handleLogout}
@@ -147,6 +157,7 @@ export default function App() {
           user={user}
           onLogout={handleLogout}
           onToggleCameraFeed={() => setActiveView('camera')}
+          onOpenAdminUsers={isAdmin ? () => setActiveView('admin') : undefined}
         />
       )}
     </DashboardErrorBoundary>
