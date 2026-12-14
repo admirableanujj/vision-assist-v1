@@ -98,7 +98,11 @@ Vision: browser webcam → useVisionWS.js captures a 640x480 JPEG every ~100ms
 Audio: browser mic → useAudioWS.js → WS /ws/audio (webm blob) → audio_routes.py
   → transcribe via STT_PROVIDER (faster-whisper default, or whisper/openai)
   → QueryClassifier.classify() (Ollama llama3, JSON intent: locate/note/alarm/general)
-  → canned/Ollama response per intent → {"status", "intent", "transcript", "response"}
+  → locate/general: voice_lookup.lookup() — registered item (Postgres items) → its items.embedding
+    searched in Qdrant zone_cameras_embeddings; otherwise → YOLO label filter; both ranked by
+    latest time + confidence (docs/PUSH_TO_TALK_QDRANT_LOOKUP.md)
+  → lookup message, or canned/Ollama response per intent
+  → {"status", "intent", "transcript", "response", "lookup"}  (/ws/audio verifies the JWT; invalid → 1008)
 
 Auth: LoginModal.jsx → fetch POST /api/v1/auth/login → auth_routes.py → JWT via core/security.py
 

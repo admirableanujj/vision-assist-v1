@@ -225,3 +225,7 @@ __marimo__/
 
 # Docker secrets (postgres_password.txt, qdrant_api_key.txt)
 secrets/
+
+# Local editor settings and a large local model export — kept on disk, not in git
+.vscode/
+backend/mobileclip2_b.ts

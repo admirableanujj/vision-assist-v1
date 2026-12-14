@@ -1,6 +1,6 @@
 // frontend/src/pages/ZoneInventoryDashboard.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search, VolumeX } from 'lucide-react';
+import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search, VolumeX, AlertTriangle } from 'lucide-react';
 import { useAudioWS } from '../hooks/useAudioWS';
 
 // Images come back from Qdrant as base64 thumbnails already wrapped in a
@@ -42,7 +42,8 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
   const [identifiedObjects, setIdentifiedObjects] = useState([]);
   const [loading, setLoading] = useState(true);
   // null = live zone feed (top 5 from zone_cameras_embeddings);
-  // {id, name} = showing Qdrant item_embeddings matches for a registered item.
+  // {kind: 'item', id, name} = Qdrant item_embeddings matches for a clicked registered item;
+  // {kind: 'voice', name, registered, notice} = Push-to-Talk sightings from zone_cameras_embeddings.
   const [matchMode, setMatchMode] = useState(null);
   const matchModeRef = useRef(null);
   const [registeringId, setRegisteringId] = useState(null);
@@ -77,7 +78,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
   }, []);
 
     // Audio STT WebSocket Hook Connection
-  const { isRecording, transcript, aiResponse, startRecording, stopRecording, wsConnected } = useAudioWS(token);
+  const { isRecording, voiceResult, startRecording, stopRecording, wsConnected } = useAudioWS(token);
 
   // Helper to add messages & play backend TTS response
   const handleAssistantResponse = async (message) => {
@@ -213,17 +214,32 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
     return () => clearInterval(interval);
   }, [selectedZone]);
 
-  // Sync AI Transcript & Response from Audio Hook
+  // Push-to-Talk reply: log the transcript, show any Qdrant sightings under
+  // Objects Identified, then speak the Genie response.
   useEffect(() => {
+    if (!voiceResult) return;
+    const { transcript, response, lookup } = voiceResult;
     if (transcript) {
       setSearchQuery(transcript);
       const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       setChatMessages(prev => [...prev, { sender: 'user', message: transcript, timestamp: timeStr }]);
     }
-    if (aiResponse) {
-      handleAssistantResponse(aiResponse);
+    if (lookup) {
+      const mode = {
+        kind: 'voice',
+        id: lookup.item?.id,              // highlights the registered item, if any
+        name: lookup.item?.name || lookup.query,
+        registered: !!lookup.registered,
+        notice: lookup.notice,
+      };
+      matchModeRef.current = mode;
+      setMatchMode(mode);
+      setIdentifiedObjects(lookup.results || []);
     }
-  }, [transcript, aiResponse]);
+    if (response) {
+      handleAssistantResponse(response);
+    }
+  }, [voiceResult?.seq]);
 
   // 4. Registered item clicked -> its embedding (Postgres items.embedding) is
   //    searched against Qdrant item_embeddings; matches replace the
@@ -240,7 +256,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
         handleAssistantResponse(data.detail || `Unable to look up ${item.name} in the vector index.`);
         return;
       }
-      const mode = { id: item.id, name: item.name };
+      const mode = { kind: 'item', id: item.id, name: item.name };
       matchModeRef.current = mode;
       setMatchMode(mode);
       setIdentifiedObjects(data.matches || []);
@@ -405,8 +421,21 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
               <h2 className="font-semibold text-sm text-slate-200 tracking-wide uppercase flex items-center gap-2">
                 {matchMode ? (
                   <>
-                    <Search className="w-3.5 h-3.5 text-cyan-400" />
-                    <span className="normal-case">Matches: {matchMode.name}</span>
+                    {matchMode.kind === 'voice'
+                      ? <Mic className="w-3.5 h-3.5 text-amber-400" />
+                      : <Search className="w-3.5 h-3.5 text-cyan-400" />}
+                    <span className="normal-case truncate max-w-[9rem]" title={matchMode.name}>
+                      {matchMode.kind === 'voice' ? 'Voice' : 'Matches'}: {matchMode.name}
+                    </span>
+                    {matchMode.kind === 'voice' && (
+                      <span className={`text-[9px] normal-case font-medium px-1.5 py-0.5 rounded border ${
+                        matchMode.registered
+                          ? 'text-cyan-300 border-cyan-800 bg-cyan-950/40'
+                          : 'text-amber-300 border-amber-800 bg-amber-950/40'
+                      }`}>
+                        {matchMode.registered ? 'registered' : 'not registered'}
+                      </span>
+                    )}
                     <button
                       onClick={handleBackToLiveFeed}
                       className="ml-1 flex items-center gap-1 text-[10px] font-medium normal-case text-cyan-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2 py-0.5 rounded cursor-pointer"
@@ -442,6 +471,13 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
               </div>
             </div>
 
+            {matchMode?.kind === 'voice' && !matchMode.registered && (
+              <div className="mb-3 flex items-start gap-2 text-[11px] leading-snug text-amber-200 bg-amber-950/30 border border-amber-800/50 rounded-lg px-2.5 py-2">
+                <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-amber-400" />
+                <span>{matchMode.notice || `"${matchMode.name}" is not a registered item. Register it for better results.`}</span>
+              </div>
+            )}
+
             <div className="grid grid-cols-3 gap-3">
               {identifiedObjects.length > 0 ? (
                 identifiedObjects.map((obj) => (
@@ -457,12 +493,18 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
                       <span className="block font-medium text-slate-200 text-xs truncate">{obj.name}</span>
                       {typeof obj.confidence === 'number' && (
                         <span className="block text-[10px] text-slate-400 font-mono">
-                          {matchMode ? 'sim' : 'conf'} {(obj.confidence * 100).toFixed(0)}%
+                          {matchMode?.kind === 'item' ? 'sim' : 'conf'} {(obj.confidence * 100).toFixed(0)}%
                           {!matchMode && obj.sightings > 1 ? ` · ${obj.sightings}x` : ''}
                           {obj.is_self ? ' · this item' : ''}
                         </span>
                       )}
-                      {!matchMode && (
+                      {matchMode?.kind === 'voice' && (
+                        <span className="block text-[10px] text-slate-500 truncate" title={`${obj.zone_name || ''} · ${obj.camera_id || ''}`}>
+                          {obj.zone_name || `zone ${obj.zone_id}`} · {obj.seen_ago}
+                        </span>
+                      )}
+                      {/* Live feed, or a voice query for an unregistered item: offer registration. */}
+                      {(!matchMode || (matchMode.kind === 'voice' && !matchMode.registered && obj.detection_id)) && (
                         <button
                           onClick={() => handleRegisterIdentifiedItem(obj)}
                           disabled={registeringId === obj.id}
@@ -479,9 +521,11 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
                 ))
               ) : (
                 <div className="col-span-3 text-center py-6 text-xs text-slate-500">
-                  {matchMode
-                    ? 'No matches in the item vector index.'
-                    : 'No objects yet - open Camera Stream for this zone to start capturing.'}
+                  {!matchMode
+                    ? 'No objects yet - open Camera Stream for this zone to start capturing.'
+                    : matchMode.kind === 'voice'
+                      ? `No camera sightings of "${matchMode.name}" in your zones yet.`
+                      : 'No matches in the item vector index.'}
                 </div>
               )}
             </div>

@@ -1,3 +1,4 @@
+import asyncio
 import os
 import tempfile
 import logging
@@ -12,7 +13,8 @@ from gtts import gTTS
 from openai import OpenAI
 
 from app.engines.ml.query_classifier import QueryClassifier
-from app.core.security import get_current_user
+from app.core.database import SessionLocal
+from app.core.security import get_current_user, decode_token_optional
 
 logger = logging.getLogger("audio_routes")
 router = APIRouter(tags=["Audio & Voice Reasoning"])
@@ -74,28 +76,44 @@ async def transcribe_audio_file(file_path: str) -> str:
     raise RuntimeError(f"Active STT provider '{STT_PROVIDER}' is uninitialized or unavailable.")
 
 
+def _run_voice_lookup(owner_id: int, query: str, transcript: str) -> Optional[dict]:
+    """
+    Push-to-Talk -> Qdrant zone_cameras_embeddings (see engines/ml/voice_lookup.py).
+    Registered item (Postgres items) -> search by its stored embedding;
+    otherwise -> search by YOLO label. None if Postgres/Qdrant are unavailable.
+    """
+    from app.engines.ml.voice_lookup import lookup
+    db = SessionLocal()
+    try:
+        return lookup(db, owner_id, query, transcript=transcript)
+    except Exception as e:
+        logger.error(f"Voice lookup failed for '{query}': {e}")
+        return None
+    finally:
+        db.close()
+
+
+def _lookup_target(intent: str, payload, transcript: str) -> str:
+    """The classifier's extracted target for 'locate', else the raw transcript."""
+    if intent == "locate" and isinstance(payload, str) and payload.strip():
+        return payload.strip()
+    return transcript
+
+
 @router.websocket("/ws/audio")
 async def audio_websocket(websocket: WebSocket):
     #Extract token directly from query parameters for WebSocket authentication
     token = websocket.query_params.get("token")    
     
     
-    # Authenticate token manually during WebSocket handshake
-    if not token or token == "null" or token == "undefined":
+    # Verify the JWT during the handshake: the voice lookup reads this user's
+    # items and zones, so the user id has to come from a valid token.
+    user = decode_token_optional(token)
+    if not user:
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-        logger.warning("Audio WebSocket connection rejected: Missing authentication token.")
-        return    
-        
-    # try:
-    #         # Optional: Perform full token decoding/verification here if desired
-    #         from app.core.security import decode_access_token # or your custom verification
-    #         # payload = decode_access_token(token)
-    #         # if not payload:
-    #         #     raise Exception("Invalid token payload")
-    #     except Exception as e:
-    #         logger.warning(f"Audio WebSocket authentication failed: {e}")
-    #         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
-    #         return        
+        logger.warning("Audio WebSocket connection rejected: missing or invalid authentication token.")
+        return
+
     await websocket.accept()
     logger.info(f"Client connected to Audio WebSocket stream (Provider: {STT_PROVIDER}).")
     
@@ -135,8 +153,23 @@ async def audio_websocket(websocket: WebSocket):
                 payload = classification["payload"]
                 logger.info(f"Routed Intent -> [{intent.upper()}] | Payload: {payload}")
 
+                # Push-to-Talk -> Qdrant lookup. Runs for 'locate', and for
+                # 'general' too (Ollama often labels a bare "keys" or "my
+                # wallet" as general); a 'general' query only uses the lookup
+                # if it actually names a registered item or a seen label.
+                lookup_result = None
+                if intent in ("locate", "general"):
+                    target = _lookup_target(intent, payload, transcript)
+                    lookup_result = await asyncio.to_thread(_run_voice_lookup, user["id"], target, transcript)
+                    if lookup_result and intent != "locate" and not (
+                        lookup_result["registered"] or lookup_result["found"]
+                    ):
+                        lookup_result = None
+
                 # Generate tailored response based on classified intent
-                if intent == "locate":
+                if lookup_result:
+                    response_text = lookup_result["message"]
+                elif intent == "locate":
                     response_text = f"Genie [Locate Mode]: Scanning spatial memory and vision feeds for target: '{payload}'..."
                 elif intent == "note":
                     response_text = f"Genie [Note Logged]: Successfully saved note -> \"{payload}\"."
@@ -151,7 +184,8 @@ async def audio_websocket(websocket: WebSocket):
                     "status": "success",
                     "intent": intent,
                     "transcript": transcript,
-                    "response": response_text
+                    "response": response_text,
+                    "lookup": lookup_result,
                 })
 
             finally:
