@@ -364,6 +364,53 @@ def lookup_item_sightings(payload: VoiceLookupRequest, db: Session = Depends(get
         logger.error(f"Lookup failed for '{payload.text}': {e}")
         raise HTTPException(status_code=503, detail="Vector store (Qdrant) is unavailable.")
 
+@router.delete("/items/{item_id}")
+def delete_registered_item(
+    item_id: str,
+    db: Session = Depends(get_db),
+    current_user: dict = Depends(get_current_user),
+):
+    """Delete a registered item from PostgreSQL and Qdrant item_embeddings."""
+    user_id = _user_id(current_user)
+
+    row = db.execute(
+        text("SELECT item_name FROM items WHERE id = :id AND owner_id = :owner_id"),
+        {"id": item_id, "owner_id": user_id},
+    ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Item not found.")
+
+    item_name = row[0]
+
+    try:
+        from app.engines.ml.qdrant_service import get_item_store
+        item_store = get_item_store()
+    except Exception as e:
+        logger.error(f"Vector store unavailable for deletion of {item_id}: {e}")
+        raise HTTPException(status_code=503, detail="Vector store (Qdrant) is unavailable.")
+
+    try:
+        db.execute(
+            text("DELETE FROM items WHERE id = :id AND owner_id = :owner_id"),
+            {"id": item_id, "owner_id": user_id},
+        )
+        db.commit()
+    except Exception as e:
+        db.rollback()
+        logger.error(f"Failed to delete item {item_id} from database: {e}")
+        raise HTTPException(status_code=500, detail="Failed to delete item from database.")
+
+    try:
+        item_store.delete_item(item_id)
+    except Exception as e:
+        logger.warning(f"Deleted item {item_id} from DB, but Qdrant cleanup failed: {e}")
+
+    logger.info(f"Deleted registered item '{item_name}' ({item_id}) for user {user_id}")
+    return {
+        "status": "success",
+        "message": f"Removed {item_name}",
+        "item_id": item_id,
+    }
 
 @router.post("/search")
 async def search_vector_store(payload: SearchQueryRequest, current_user: dict = Depends(get_current_user)):
