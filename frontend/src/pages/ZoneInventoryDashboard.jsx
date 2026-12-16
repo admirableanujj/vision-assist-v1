@@ -1,6 +1,6 @@
 // frontend/src/pages/ZoneInventoryDashboard.jsx
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search, VolumeX, AlertTriangle } from 'lucide-react';
+import { Camera, Sparkles, Flame, Layers, LogOut, Cpu, HardDrive, Video, Mic, MicOff, RefreshCw, Volume2, ImageOff, PlusCircle, ArrowLeft, Search, VolumeX, AlertTriangle, Trash2, ShieldCheck } from 'lucide-react';
 import { useAudioWS } from '../hooks/useAudioWS';
 
 // Images come back from Qdrant as base64 thumbnails already wrapped in a
@@ -21,7 +21,7 @@ const authHeaders = (extra = {}) => ({
   ...extra,
 });
 
-export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraFeed }) {
+export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraFeed, onOpenAdminUsers }) {
   const [zones, setZones] = useState([]);
   const [selectedZone, setSelectedZone] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,7 +33,6 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
   const isMutedRef = useRef(false);
-  // useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
   const chatEndRef = useRef(null);
   const audioRef = useRef(null); // Persistent audio reference to prevent garbage collection
 
@@ -47,6 +46,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
   const [matchMode, setMatchMode] = useState(null);
   const matchModeRef = useRef(null);
   const [registeringId, setRegisteringId] = useState(null);
+  const [deletingRegisteredId, setDeletingRegisteredId] = useState(null);
 
   const [token, setToken] = useState(localStorage.getItem('vision_assist_token'));
 
@@ -77,7 +77,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
     return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
-    // Audio STT WebSocket Hook Connection
+  // Audio STT WebSocket Hook Connection
   const { isRecording, voiceResult, startRecording, stopRecording, wsConnected } = useAudioWS(token);
 
   // Helper to add messages & play backend TTS response
@@ -88,6 +88,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
       await speakText(message);
     }
   };
+
   // Standalone text-to-speech speaker for automated responses or manual replay
   const speakText = async (textToSpeak) => {
     try {
@@ -245,6 +246,7 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
   //    searched against Qdrant item_embeddings; matches replace the
   //    Objects Identified panel until "Back to live feed".
   const handleSearchRegisteredItem = async (item) => {
+    if (deletingRegisteredId === item.id) return;
     setSearchQuery(item.name);
     const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     setChatMessages(prev => [...prev, { sender: 'user', message: `Query: ${item.name}`, timestamp: timeStr }]);
@@ -276,6 +278,35 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
     setMatchMode(null);
     setIdentifiedObjects([]);
     if (selectedZone) fetchZoneIdentifiedObjects(selectedZone);
+  };
+
+  // Remove a registered item from Postgres and Qdrant item_embeddings.
+  const handleDeleteRegisteredItem = async (item, e) => {
+    e.stopPropagation();
+    const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setChatMessages(prev => [...prev, { sender: 'user', message: `Remove registered object: ${item.name}`, timestamp: timeStr }]);
+    setDeletingRegisteredId(item.id);
+
+    try {
+      const res = await fetch(`/api/v1/items/${encodeURIComponent(item.id)}`, {
+        method: 'DELETE',
+        headers: authHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setRegisteredObjects(prev => prev.filter(obj => obj.id !== item.id));
+        if (matchModeRef.current?.kind === 'item' && matchModeRef.current?.id === item.id) {
+          handleBackToLiveFeed();
+        }
+        handleAssistantResponse(`Removed "${item.name}" from registered objects.`);
+      } else {
+        handleAssistantResponse(`Failed to remove ${item.name}: ${data.detail || res.statusText}`);
+      }
+    } catch {
+      handleAssistantResponse(`Failed to remove ${item.name}. Check backend log stream.`);
+    } finally {
+      setDeletingRegisteredId(null);
+    }
   };
 
   // 5. Register button -> copy the sighting (image + metadata + vector) from
@@ -332,6 +363,16 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
           </div>
 
           <div className="flex items-center gap-3 border-l border-slate-800 pl-6">
+            {user?.role === 2 && onOpenAdminUsers && (
+              <button
+                type="button"
+                onClick={onOpenAdminUsers}
+                className="px-3 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 rounded-lg transition-colors border border-amber-500/30 flex items-center gap-1.5 font-medium cursor-pointer"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" /> Add User
+              </button>
+            )}
+
             <button
               onClick={onToggleCameraFeed}
               className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 rounded-lg transition-colors border border-slate-700 flex items-center gap-1.5 font-medium cursor-pointer"
@@ -382,6 +423,17 @@ export default function ZoneInventoryDashboard({ user, onLogout, onToggleCameraF
                       <span className="text-[11px] text-amber-400/90 underline group-hover:text-amber-300">
                         (Click to find matches)
                       </span>
+                      <button
+                        type="button"
+                        onClick={(e) => handleDeleteRegisteredItem(item, e)}
+                        disabled={deletingRegisteredId === item.id}
+                        className="mt-2 w-full flex items-center justify-center gap-1 text-[10px] font-semibold text-rose-300 bg-rose-950/30 hover:bg-rose-900/50 border border-rose-800/60 rounded px-1.5 py-1 cursor-pointer disabled:opacity-50 disabled:cursor-wait transition-colors"
+                      >
+                        {deletingRegisteredId === item.id
+                          ? <RefreshCw className="w-3 h-3 animate-spin" />
+                          : <Trash2 className="w-3 h-3" />}
+                        Remove
+                      </button>                      
                     </div>
                   </div>
                 ))
