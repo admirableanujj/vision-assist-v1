@@ -21,6 +21,8 @@ __license__ = "MIT"
 __version__ = "1.0.1"
 import json
 import logging
+from app.core.tracing import trace
+
 # from app.core.logging_config import get_logger
 
 # logger = get_logger(__name__)
@@ -30,7 +32,8 @@ class QueryClassifier:
     def __init__(self, ollama_client, model_name: str = "llama3"):
         self.client = ollama_client
         self.model = model_name
-        
+
+    @trace("classify_intent", "chain")    
     def classify(self, user_query: str) -> dict:
         """
         Runs semantic profiling on raw text inputs via local LLM.

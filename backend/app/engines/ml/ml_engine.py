@@ -26,6 +26,7 @@ import ollama
 from dotenv import load_dotenv
 from .ml_base_engine import BaseMLEngine
 from app.core.logging_config import get_logger
+from app.core.tracing import trace
 
 logger = get_logger(__name__)
 
@@ -227,7 +228,8 @@ class OllamaMLEngine(BaseMLEngine):
             return [ord(char) % 100 for char in input_text.split()[:12]]
         except Exception:
             return []
-
+    
+    @trace("ollama_response", "llm")
     def generate_response(self, user_text: str, tracking_context: str) -> str:
         """
         Executes structural query evaluation and context response engineering.

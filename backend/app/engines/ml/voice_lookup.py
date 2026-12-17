@@ -30,6 +30,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sqlalchemy import text
 
 from .zone_camera_store import rank_sightings
+from app.core.tracing import trace
 
 VOICE_TOP_K = int(os.getenv("VOICE_TOP_K", "5"))
 # Candidates pulled from the vector search before ranking by time/confidence.
@@ -189,7 +190,7 @@ def _where(card: Dict[str, Any]) -> str:
     conf_txt = f", {conf * 100:.0f}% confidence" if isinstance(conf, (int, float)) else ""
     return f"in {zone} on camera {card.get('camera_id')} {card.get('seen_ago')}{conf_txt}"
 
-
+@trace("item_lookup", "tool")
 def lookup(db, owner_id: int, query: str, transcript: Optional[str] = None,
            zone_store: Any = None, top_k: int = VOICE_TOP_K) -> Dict[str, Any]:
     """

@@ -5,6 +5,8 @@ import logging
 import ollama
 import io
 from typing import Optional
+import langsmith as ls
+from app.core.tracing import trace
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Depends, Query, status
 from fastapi.responses import StreamingResponse
@@ -15,6 +17,7 @@ from openai import OpenAI
 from app.engines.ml.query_classifier import QueryClassifier
 from app.core.database import SessionLocal
 from app.core.security import get_current_user, decode_token_optional
+
 
 logger = logging.getLogger("audio_routes")
 router = APIRouter(tags=["Audio & Voice Reasoning"])
@@ -55,6 +58,7 @@ OLLAMA_HOST = os.getenv("OLLAMA_HOST", "vision_assist_llm_local")
 ollama_client = ollama.Client(host=f"http://{OLLAMA_HOST}:11434")
 query_classifier = QueryClassifier(ollama_client, model_name="llama3")
 
+@trace("speech_to_text", "tool")
 async def transcribe_audio_file(file_path: str) -> str:
     """Dispatches audio transcription to the configured STT provider."""
     if STT_PROVIDER == "faster-whisper" and audio_model:
@@ -75,7 +79,7 @@ async def transcribe_audio_file(file_path: str) -> str:
             
     raise RuntimeError(f"Active STT provider '{STT_PROVIDER}' is uninitialized or unavailable.")
 
-
+@trace("voice_lookup", "tool")
 def _run_voice_lookup(owner_id: int, query: str, transcript: str) -> Optional[dict]:
     """
     Push-to-Talk -> Qdrant zone_cameras_embeddings (see engines/ml/voice_lookup.py).
@@ -99,6 +103,10 @@ def _lookup_target(intent: str, payload, transcript: str) -> str:
         return payload.strip()
     return transcript
 
+@trace("ollama_general_chat", "llm")
+def _general_chat(transcript: str) -> str:
+    res = ollama_client.chat(model='llama3', messages=[{'role': 'user', 'content': transcript}])
+    return res['message']['content'].strip()
 
 @router.websocket("/ws/audio")
 async def audio_websocket(websocket: WebSocket):

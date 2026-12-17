@@ -27,6 +27,7 @@ from openai import OpenAI
 from faster_whisper import WhisperModel
 from .voice_base import VoiceEngineAC
 from logging_config import get_logger
+from app.core.tracing import trace
 
 logger = get_logger(__name__)
 
@@ -59,7 +60,8 @@ class SpeechToTextConverter(VoiceEngineAC):
                 logger.info("Local offline Whisper Core successfully mapped to CPU hardware.")
             except ImportError:
                 logger.error("'faster-whisper' package missing from local environment manifest.")
-
+                
+    @trace("speech_to_text", "tool")
     def execute(self, audio_buffer) -> str:
         """
         Main execution contract: Processes the incoming binary stream via the active engine layer.

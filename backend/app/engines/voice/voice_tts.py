@@ -25,6 +25,7 @@ from .voice_base import VoiceEngineAC
 from gtts import gTTS
 from logging_config import get_logger
 import logging
+from app.core.tracing import trace
 
 _base_logger = get_logger(__name__)
 
@@ -47,6 +48,7 @@ class TextToSpeechConverter(VoiceEngineAC):
     def initialize_engine(self) -> None:
         self.logger.info("TextToSpeech pipeline configured for browser-side streaming delivery.", extra={"speech_rate": self.speech_rate})
 
+    @trace("text_to_speech", "tool")
     def execute(self, response_text: str) -> str:
         """
         Generates an audio file from text.
