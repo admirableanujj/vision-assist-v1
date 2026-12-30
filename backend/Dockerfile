@@ -38,8 +38,8 @@ RUN pip install -r requirements.txt
 # requirements.txt changes, not on every source edit.
 RUN mkdir -p /opt/weights
 RUN python -c "from ultralytics import YOLO; YOLO('/opt/weights/yolo26n.pt')"
-RUN python -c "from ultralytics import YOLOE; m = YOLOE('/opt/weights/yoloe-26n-seg.pt'); m.set_classes(['person'])"
-
+# RUN python -c "from ultralytics import YOLOE; m = YOLOE('/opt/weights/yoloe-26n-seg.pt'); m.set_classes(['person'])"
+RUN python -c "from ultralytics import YOLOE; m = YOLOE('/opt/weights/yoloe-26n-seg.pt'); print('YOLOE model loaded successfully')"
 # Fine-tuned checkpoint (project's own 47-class lostfound scheme, no
 # `person` class) - not a public Ultralytics release, so it can't be fetched
 # the way the two weights above are; copied from this repo's own build
