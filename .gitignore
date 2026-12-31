@@ -229,10 +229,3 @@ secrets/
 # Local editor settings and a large local model export — kept on disk, not in git
 .vscode/
 backend/mobileclip2_b.ts
-finetuning/.DS_Store
-docs/.DS_Store
-Claude outputs/.DS_Store
-.gitignore
-backend/.DS_Store
-.DS_Store
-.DS_Store
